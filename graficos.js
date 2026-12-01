@@ -158,26 +158,44 @@ function graficoAdesao() {
   const ini = inicioDaSemana();
   for (let k = 7; k >= 0; k--) { const d = new Date(ini); d.setDate(d.getDate() - 7 * k); semanas.push(isoDe(d)); }
   const cont = semanas.map((w) => db.sessoes.filter((s) => chaveSemana(s.data) === w).length);
+  const card = semanas.map((w) => (db.cardio || []).filter((c) => chaveSemana(c.data) === w).length);
+  const minC = semanas.map((w) => (db.cardio || []).filter((c) => chaveSemana(c.data) === w).reduce((n, c) => n + (c.min || 0), 0));
+  const temCardio = card.some((v) => v > 0);
   const meta = db.ajustes.metaSemanal;
   const W = 340, H = 140, mT = 18, mB = 22, mE = 8;
-  const maxV = Math.max(meta, ...cont, 1);
+  const maxV = Math.max(meta, ...cont, ...card, 1);
   const bw = (W - mE * 2) / 8;
   const Y = (v) => mT + (1 - v / maxV) * (H - mT - mB);
-  let s = `<svg viewBox="0 0 ${W} ${H}" class="svg-grafico" role="img" aria-label="Treinos por semana">`;
+  const barra = (x, w, v, cor) => {
+    const y = Y(v);
+    let r = v > 0
+      ? `<path d="M${x},${H - mB} V${y + 3} Q${x},${y} ${x + 3},${y} H${x + w - 3} Q${x + w},${y} ${x + w},${y + 3} V${H - mB} Z" fill="${cor}"/>`
+      : `<line x1="${x}" x2="${x + w}" y1="${H - mB}" y2="${H - mB}" stroke="${COR.grade}" stroke-width="2"/>`;
+    if (v > 0) r += `<text x="${x + w / 2}" y="${y - 5}" font-size="11" font-weight="700" fill="${COR.texto}" text-anchor="middle">${v}</text>`;
+    return r;
+  };
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="svg-grafico" role="img" aria-label="Treinos e cardio por semana">`;
   s += `<line x1="${mE}" x2="${W - mE}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="${COR.sub}" stroke-dasharray="3 4" stroke-width="1"/>`;
   s += `<text x="${W - mE}" y="${Y(meta) - 4}" font-size="9.5" fill="${COR.sub}" text-anchor="end">meta ${meta}</text>`;
   cont.forEach((v, i) => {
-    const x = mE + i * bw + 5, w = bw - 10, y = Y(v), h = H - mB - y;
-    if (v > 0) s += `<path d="M${x},${H - mB} V${y + 4} Q${x},${y} ${x + 4},${y} H${x + w - 4} Q${x + w},${y} ${x + w},${y + 4} V${H - mB} Z" fill="${COR.serie1}"/>`;
-    else s += `<line x1="${x}" x2="${x + w}" y1="${H - mB}" y2="${H - mB}" stroke="${COR.grade}" stroke-width="2"/>`;
-    s += `<text x="${x + w / 2}" y="${(v > 0 ? y : H - mB) - 5}" font-size="11" font-weight="700" fill="${COR.texto}" text-anchor="middle">${v}</text>`;
+    const x = mE + i * bw + 4, w = bw - 8;
+    if (temCardio) {
+      const meia = (w - 2) / 2;
+      s += barra(x, meia, v, COR.serie1) + barra(x + meia + 2, meia, card[i], COR_CARDIO);
+      if (!v && !card[i]) s += `<text x="${x + w / 2}" y="${H - mB - 5}" font-size="11" font-weight="700" fill="${COR.texto}" text-anchor="middle">0</text>`;
+    } else {
+      s += barra(x, w, v, COR.serie1);
+      if (!v) s += `<text x="${x + w / 2}" y="${H - mB - 5}" font-size="11" font-weight="700" fill="${COR.texto}" text-anchor="middle">0</text>`;
+    }
     s += `<text x="${x + w / 2}" y="${H - 7}" font-size="9.5" fill="${COR.sub}" text-anchor="middle">${dataCurta(semanas[i])}</text>`;
-    s += `<rect x="${mE + i * bw}" y="${mT}" width="${bw}" height="${H - mT - mB}" fill="transparent" data-dica="Semana de ${dataCurta(semanas[i])}: ${v} treino(s)"/>`;
+    const dicaC = card[i] ? ` · ${card[i]} cardio(s), ${Math.round(minC[i])} min` : temCardio ? " · sem cardio" : "";
+    s += `<rect x="${mE + i * bw}" y="${mT}" width="${bw}" height="${H - mT - mB}" fill="transparent" data-dica="Semana de ${dataCurta(semanas[i])}: ${v} treino(s) de musculação${dicaC}"/>`;
   });
   s += "</svg>";
   const media = cont.slice(4).reduce((a, b) => a + b, 0) / 4;
+  const leg = temCardio ? `<div class="legenda"><span><i style="background:${COR.serie1}"></i>Musculação</span><span><i style="background:${COR_CARDIO}"></i>Cardio</span></div>` : "";
   return `<div class="cartao grafico"><div class="topo-linha"><h2>Treinos por semana</h2><span class="sub num">média 4 sem.: ${fmtNum(media)}</span></div>
-    ${s}<div class="grafico-dica">Toque numa barra para ver os detalhes.</div></div>`;
+    ${leg}${s}<div class="grafico-dica">Toque numa barra para ver os detalhes.</div></div>`;
 }
 
 function evolucaoTreinos() {
@@ -195,7 +213,7 @@ function evolucaoTreinos() {
       </button>`;
     }).join("")}</div>`;
   }).join("");
-  return `${cartaoFase()}${graficoAdesao()}${linhas}`;
+  return `${cartaoFase()}${graficoAdesao()}${evolucaoCardio()}${linhas}`;
 }
 
 function detalheExercicio(nome) {

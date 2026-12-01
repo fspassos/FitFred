@@ -1,7 +1,7 @@
 "use strict";
 /* FitFred — registro de treino no iPhone. A ficha vem do treino.txt; os dados ficam só neste aparelho. */
 
-const VERSAO_APP = "0.3";
+const VERSAO_APP = "0.4.0";
 const CHAVE = "fitfred.v1";
 const CHAVE_FICHA = "fitfred.ficha";
 const AJ_EX = window.EXERCICIOS || {};
@@ -9,7 +9,7 @@ const $ = (s) => document.querySelector(s);
 
 /* ───────────── Persistência ───────────── */
 function novoDb() {
-  return { versao: 1, sessoes: [], corpo: [], ativa: null, ajustes: { metaSemanal: 4, sessoesAntes: 0 }, ultimoBackup: null };
+  return { versao: 1, sessoes: [], corpo: [], cardio: [], ativa: null, ajustes: { metaSemanal: 4, sessoesAntes: 0, metaCardio: 150 }, ultimoBackup: null };
 }
 function carregar() {
   try {
@@ -17,7 +17,7 @@ function carregar() {
     if (!raw) return novoDb();
     const d = JSON.parse(raw);
     const base = novoDb();
-    return { ...base, ...d, corpo: d.corpo || [], ajustes: { ...base.ajustes, ...(d.ajustes || {}) } };
+    return { ...base, ...d, corpo: d.corpo || [], cardio: d.cardio || [], ajustes: { ...base.ajustes, ...(d.ajustes || {}) } };
   } catch (e) {
     return novoDb();
   }
@@ -63,7 +63,7 @@ function lerFicha(txt) {
   if (!f.fases.length) f.fases = [{ n: 1, series: 3, faixa: [8, 12], descanso: 60, sessoes: 0, texto: "3x8-12" }];
   // A ficha "muda" quando a lista de exercícios muda: aí a rotação e as fases recomeçam.
   f.id = hash(JSON.stringify(f.treinos));
-  f.nome = f.nome || `Ficha ${Object.keys(f.treinos).join("")} ${f.id.slice(0, 4)}`;
+  f.nome = f.nome || `Ficha ${Object.keys(f.treinos).join("")}`;
   return f;
 }
 
@@ -379,7 +379,7 @@ async function compartilhar(nome, conteudo, tipo) {
   return true;
 }
 async function exportarBackup() {
-  const conteudo = JSON.stringify({ app: "FitFred", versao: 1, exportadoEm: new Date().toISOString(), ficha: FICHA ? { nome: FICHA.nome, id: FICHA.id } : null, ajustes: db.ajustes, sessoes: db.sessoes, corpo: db.corpo }, null, 1);
+  const conteudo = JSON.stringify({ app: "FitFred", versao: 1, exportadoEm: new Date().toISOString(), ficha: FICHA ? { nome: FICHA.nome, id: FICHA.id } : null, ajustes: db.ajustes, sessoes: db.sessoes, corpo: db.corpo, cardio: db.cardio || [] }, null, 1);
   if (await compartilhar(`fitfred-backup-${hojeISO()}.json`, conteudo, "application/json")) {
     db.ultimoBackup = Date.now(); salvar(); render(); aviso("Backup gerado. Guarde o arquivo ou mande para você.");
   }
@@ -391,7 +391,8 @@ function importar(texto) {
   try { dados = JSON.parse(texto); } catch (e) { return aviso("Esse arquivo não é um backup do FitFred."); }
   const lista = Array.isArray(dados) ? dados : dados.sessoes || [];
   const medidas = Array.isArray(dados.corpo) ? dados.corpo : [];
-  if (!Array.isArray(lista) || (!lista.length && !medidas.length)) return aviso("Esse arquivo não é um backup do FitFred.");
+  const cardios = Array.isArray(dados.cardio) ? dados.cardio : [];
+  if (!Array.isArray(lista) || (!lista.length && !medidas.length && !cardios.length)) return aviso("Esse arquivo não é um backup do FitFred.");
   const ids = new Set(db.sessoes.map((s) => s.id));
   let novas = 0, repetidas = 0;
   for (const s of lista) {
@@ -402,9 +403,13 @@ function importar(texto) {
   const idsC = new Set(db.corpo.map((r) => r.id));
   let novasM = 0;
   for (const r of medidas) { if (r && r.id && r.tipo && r.data && !idsC.has(r.id)) { db.corpo.push(r); idsC.add(r.id); novasM++; } }
+  db.cardio = db.cardio || [];
+  const idsK = new Set(db.cardio.map((c) => c.id));
+  let novosK = 0;
+  for (const c of cardios) { if (c && c.id && c.tipo && c.data && c.min && !idsK.has(c.id)) { db.cardio.push(c); idsK.add(c.id); novosK++; } }
   ui.corpoForm = null;
   salvar(); render();
-  aviso(`${novas} treino(s)` + (novasM ? ` e ${novasM} medida(s)` : "") + " importado(s)" + (repetidas ? `; ${repetidas} treino(s) já estavam aqui.` : "."));
+  aviso(`${novas} treino(s)` + (novosK ? `, ${novosK} cardio(s)` : "") + (novasM ? ` e ${novasM} medida(s)` : "") + " importado(s)" + (repetidas ? `; ${repetidas} treino(s) já estavam aqui.` : "."));
 }
 
 /* ───────────── UI: modal e aviso ───────────── */
@@ -436,6 +441,7 @@ function render() {
   document.body.classList.toggle("em-sessao", !!emSessao);
   let html;
   if (!FICHA) html = telaSemFicha();
+  else if (ui.cardioForm) html = telaCardio();
   else if (ui.aba === "historico") html = telaHistorico();
   else if (ui.aba === "corpo") html = telaCorpo();
   else if (ui.aba === "evolucao") html = telaEvolucao();
@@ -475,7 +481,7 @@ function telaHoje() {
   const bolinhas = Array.from({ length: Math.max(meta, naSemana) }, (_, i) => `<i class="${i < naSemana ? "feito" : ""}"></i>`).join("");
   const blocos = FICHA.treinos[letra].map((b) => `<li>${b.map((n) => esc(n)).join(" + ")}${b.length > 1 ? '<span class="bi">bi-set</span>' : ""}</li>`).join("");
 
-  const alteracoes = [...db.sessoes.filter((s) => s.origem === "app").map((s) => s.fim || 0), ...db.corpo.map((r) => r.ts || 0)];
+  const alteracoes = [...db.sessoes.filter((s) => s.origem === "app").map((s) => s.fim || 0), ...db.corpo.map((r) => r.ts || 0), ...(db.cardio || []).map((c) => c.ts || 0)];
   const backupVelho = alteracoes.length && (!db.ultimoBackup || Date.now() - db.ultimoBackup > 7 * 86400000) &&
     alteracoes.some((t) => t > (db.ultimoBackup || 0));
   const alertaBackup = backupVelho ? `
@@ -512,6 +518,7 @@ function telaHoje() {
       <button class="btn btn-grande" data-acao="iniciar" data-letra="${letra}">Começar treino ${letra}</button>
       ${letra !== sugerido ? `<button class="btn-link" style="width:100%" data-acao="escolher" data-letra="${sugerido}">Voltar para o ${sugerido} (próximo da rotação)</button>` : ""}
     </div>
+    ${cartaoCardio()}
     ${alertaBackup}${boasVindas}`;
 }
 
@@ -597,7 +604,7 @@ function passoHtml(i, j, campo, valor, modo, rotulo) {
   const v = valor == null ? "" : campo === "carga" ? fmtKg(valor) : valor;
   return `<div class="passo">
     <button data-acao="ajusta" data-i="${i}" data-j="${j}" data-campo="${campo}" data-d="-1" aria-label="menos ${rotulo}">−</button>
-    <input value="${v}" inputmode="${modo}" enterkeyhint="done" autocomplete="off" data-i="${i}" data-j="${j}" data-campo="${campo}" aria-label="${rotulo} da série ${j + 1}">
+    <input value="${v}"${String(v).length >= 5 ? ' class="longo"' : ""} inputmode="${modo}" enterkeyhint="done" autocomplete="off" data-i="${i}" data-j="${j}" data-campo="${campo}" aria-label="${rotulo} da série ${j + 1}">
     <button data-acao="ajusta" data-i="${i}" data-j="${j}" data-campo="${campo}" data-d="1" aria-label="mais ${rotulo}">+</button>
   </div>`;
 }
@@ -623,8 +630,14 @@ function telaResumo() {
 
 function telaHistorico() {
   const lista = ordenadas();
-  if (!lista.length) return `<h1>Histórico</h1><div class="vazio-msg">Nenhum treino ainda.<br>Os treinos concluídos aparecem aqui.</div>`;
-  return `<h1>Histórico</h1><p class="sub" style="margin:0 0 16px">${lista.length} treinos registrados</p>` + lista.map((s) => {
+  const cardios = cardioLista();
+  if (!lista.length && !cardios.length) return `<h1>Histórico</h1><div class="vazio-msg">Nenhum treino ainda.<br>Os treinos e cardios concluídos aparecem aqui.</div>`;
+  const itens = [
+    ...lista.map((s) => ({ data: s.data, k: s.fim || s.inicio || 0, s })),
+    ...cardios.map((c) => ({ data: c.data, k: c.ts || 0, c })),
+  ].sort((a, b) => b.data.localeCompare(a.data) || b.k - a.k);
+  return `<h1>Histórico</h1><p class="sub" style="margin:0 0 16px">${lista.length} treinos e ${cardios.length} cardios registrados</p>` + itens.map(({ s, c }) => {
+    if (c) return histCardioHtml(c);
     const series = s.exercicios.reduce((n, e) => n + e.series.length, 0);
     const min = s.fim && s.inicio ? ` · ${Math.max(1, Math.round((s.fim - s.inicio) / 60000))} min` : "";
     const aberto = ui.histAberto === s.id;
@@ -651,10 +664,12 @@ function telaAjustes() {
         <div class="passo"><button data-acao="cfg" data-campo="sessoesAntes" data-d="-1">−</button><input class="num" value="${d.sessoesAntes}" readonly tabindex="-1"><button data-acao="cfg" data-campo="sessoesAntes" data-d="1">+</button></div></div>
       <div class="linha-ajuste"><span>Meta de treinos por semana</span>
         <div class="passo"><button data-acao="cfg" data-campo="metaSemanal" data-d="-1">−</button><input class="num" value="${d.metaSemanal}" readonly tabindex="-1"><button data-acao="cfg" data-campo="metaSemanal" data-d="1">+</button></div></div>
+      <div class="linha-ajuste"><span>Meta de cardio (min por semana)<br><small class="sub">OMS: 150 min de atividade moderada</small></span>
+        <div class="passo"><button data-acao="cfg" data-campo="metaCardio" data-d="-30">−</button><input class="num" value="${metaCardio()}" readonly tabindex="-1"><button data-acao="cfg" data-campo="metaCardio" data-d="30">+</button></div></div>
     </div>
     <h3>Backup</h3>
     <div class="cartao">
-      <p class="sub" style="margin:0 0 12px">Os dados ficam só neste iPhone. O backup completo leva treinos e medidas; é ele que o script do computador lê. Último backup: <b style="color:var(--texto)">${db.ultimoBackup ? new Date(db.ultimoBackup).toLocaleDateString("pt-BR") : "nunca"}</b>.</p>
+      <p class="sub" style="margin:0 0 12px">Os dados ficam só neste iPhone. O backup completo leva treinos, cardio e medidas; é ele que o script do computador lê. Último backup: <b style="color:var(--texto)">${db.ultimoBackup ? new Date(db.ultimoBackup).toLocaleDateString("pt-BR") : "nunca"}</b>.</p>
       <div class="grade-botoes">
         <button class="btn" data-acao="exportar">Exportar backup completo (.json)</button>
         <button class="btn-sec" data-acao="exportar-csv">Exportar treinos (.csv)</button>
@@ -664,7 +679,7 @@ function telaAjustes() {
     </div>
     <h3>Zona de perigo</h3>
     <button class="btn-perigo" style="width:100%" data-acao="apagar-tudo">Apagar todos os dados</button>
-    <p class="rodape">FitFred ${VERSAO_APP}<br>${db.sessoes.length} treinos e ${db.corpo.length} medidas salvos neste aparelho</p>`;
+    <p class="rodape">FitFred ${VERSAO_APP}<br>${db.sessoes.length} treinos, ${(db.cardio || []).length} cardios e ${db.corpo.length} medidas salvos neste aparelho</p>`;
 }
 
 /* ───────────── Eventos ───────────── */
@@ -672,6 +687,7 @@ document.addEventListener("click", async (ev) => {
   const aba = ev.target.closest("[data-aba]");
   if (aba) {
     if (aba.dataset.aba === "corpo") ui.corpoForm = null;
+    ui.cardioForm = null;
     if (aba.dataset.aba === "evolucao" && ui.aba === "evolucao") ui.exEvol = null;
     ui.aba = aba.dataset.aba; ui.histAberto = null; render(); window.scrollTo(0, 0); return;
   }
@@ -679,6 +695,7 @@ document.addEventListener("click", async (ev) => {
   if (!el) return;
   const d = el.dataset;
   if (await acaoCorpo(d.acao, d)) return;
+  if (await acaoCardio(d.acao, d)) return;
   const i = +d.i, j = +d.j;
   switch (d.acao) {
     case "escolher": ui.escolhido = d.letra; render(); break;
@@ -717,8 +734,9 @@ document.addEventListener("click", async (ev) => {
       }
       break;
     case "cfg": {
-      const lim = d.campo === "sessoesAntes" ? [0, 500] : [1, 7];
-      db.ajustes[d.campo] = Math.min(lim[1], Math.max(lim[0], (db.ajustes[d.campo] || 0) + +d.d)); salvar(); render(); break;
+      const lim = d.campo === "sessoesAntes" ? [0, 500] : d.campo === "metaCardio" ? [0, 600] : [1, 7];
+      const atual = d.campo === "metaCardio" ? metaCardio() : db.ajustes[d.campo] || 0;
+      db.ajustes[d.campo] = Math.min(lim[1], Math.max(lim[0], atual + +d.d)); salvar(); render(); break;
     }
     case "exportar": await exportarBackup(); break;
     case "exportar-csv": await exportarCsv(); break;
@@ -729,7 +747,7 @@ document.addEventListener("click", async (ev) => {
     case "importar": $("#arquivo-importar").click(); break;
     case "recarregar": location.reload(); break;
     case "apagar-tudo":
-      if (await confirmar("Apagar tudo?", `Isso remove os ${db.sessoes.length} treinos e ${db.corpo.length} medidas deste aparelho. Exporte um backup antes.`, "Apagar tudo")) {
+      if (await confirmar("Apagar tudo?", `Isso remove os ${db.sessoes.length} treinos, ${(db.cardio || []).length} cardios e ${db.corpo.length} medidas deste aparelho. Exporte um backup antes.`, "Apagar tudo")) {
         db = novoDb(); salvar(); pararDescanso(); render();
       }
       break;

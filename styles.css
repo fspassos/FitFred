@@ -109,10 +109,10 @@ body.em-sessao #tela { padding-top: 0; }
 .cab-series span:nth-child(2), .cab-series span:nth-child(3) { text-align: center; }
 .serie { display: grid; grid-template-columns: 22px 1fr 1fr 50px; gap: 8px; align-items: center; padding: 4px 0; }
 .serie-n { color: var(--sub); font-weight: 700; text-align: center; }
-.passo { display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; background: var(--painel-2); border: 1px solid var(--borda); border-radius: 12px; height: 48px; overflow: hidden; }
+.passo { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; background: var(--painel-2); border: 1px solid var(--borda); border-radius: 12px; height: 48px; overflow: hidden; }
 .passo button { height: 100%; border: 0; background: none; font-size: 22px; color: var(--sub); }
 .passo button:active { background: var(--borda); color: var(--texto); }
-.passo input { width: 100%; min-width: 0; height: 100%; border: 0; background: none; color: var(--texto); text-align: center; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0; }
+.passo input { width: 100%; min-width: 0; height: 100%; border: 0; background: none; color: var(--texto); text-align: center; font-size: 18px; letter-spacing: -0.02em; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0; }
 .passo input:focus { outline: none; background: #24242c; }
 .passo.vazio { visibility: hidden; }
 .check { width: 50px; height: 48px; border-radius: 12px; border: 2px solid var(--borda); background: none; font-size: 22px; color: transparent; display: grid; place-items: center; }
@@ -224,3 +224,28 @@ body.com-descanso .aviso { bottom: calc(var(--abas-h) + var(--base) + 104px); }
 .aba { font-size: 10.5px; }
 .linha-ex-delta small { font-weight: 500; color: var(--sub); font-size: 11px; }
 .grafico h2 small { font-size: 13px; font-weight: 500; }
+.passo input.longo { font-size: 15px; }
+
+/* Cardio */
+.cartao-cardio { margin-top: 12px; border-color: #0d3b2f; }
+.cartao-cardio h2 { color: #5DCAA5; }
+.progresso.cardio span { background: #1D9E75; }
+.cardio-tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cardio-tipos .btn-sec { padding: 0 6px; font-size: 15px; }
+.segmento.tres { grid-template-columns: repeat(3, 1fr); }
+.campo-cardio { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--sub); margin-bottom: 10px; }
+.campo-caixa { min-width: 0; display: flex; align-items: center; background: var(--painel-2); border: 1px solid var(--borda); border-radius: 12px; height: 48px; padding: 0 12px; }
+.campo-caixa input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; color: var(--texto); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0; height: 100%; }
+.campo-caixa input:focus { outline: none; }
+.campo-caixa input[type="date"] { font-size: 16px; color-scheme: dark; -webkit-appearance: none; appearance: none; }
+.campo-caixa em { font-style: normal; color: var(--sub); font-size: 14px; margin-left: 6px; }
+.cardio-par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.cardio-par > * { min-width: 0; }
+.cardio-ritmo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 10px; border-top: 1px solid var(--borda); }
+.cardio-ritmo b { color: #5DCAA5; font-size: 15px; text-align: right; }
+.esforco { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.esforco button { min-height: 40px; border-radius: 9px; border: 1px solid var(--borda); background: var(--painel-2); font-weight: 700; font-size: 14px; padding: 0; color: var(--sub); }
+.esforco button.ativo { background: #1D9E75; border-color: #1D9E75; color: #04342C; }
+.erro-campo { color: var(--rosa); font-size: 13.5px; margin: 8px 0 0; }
+.hist-cardio { border-color: #0d3b2f; }
+.hist-letra-cardio { color: #5DCAA5; }

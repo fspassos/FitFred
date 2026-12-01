@@ -7,7 +7,7 @@ faça backup em **Ajustes → Exportar backup completo** e mande o .json para vo
 1. Crie um repositório `fitfred` (público funciona com o Pages grátis; vão só o código e a ficha).
 2. Em "Add file → Upload files", arraste **o conteúdo** desta pasta `app` — os arquivos soltos e a
    pasta `icons` — e não a pasta `app` em si. O `index.html` precisa ficar na raiz do repositório.
-   Arquivos: index.html, app.js, corpo.js, graficos.js, ficha.js, treino.txt, styles.css, sw.js,
+   Arquivos: index.html, app.js, corpo.js, graficos.js, cardio.js, ficha.js, treino.txt, styles.css, sw.js,
    manifest.webmanifest, icons/ (este LEIA-ME pode ir junto, não atrapalha).
 3. **Nunca** envie backups (.json), a pasta `treino 1` nem planilhas: o repositório público é visível para todos.
 4. Settings → Pages: Source = "Deploy from a branch", Branch = `main`, pasta `/ (root)`. Salve.
@@ -36,3 +36,8 @@ faça backup em **Ajustes → Exportar backup completo** e mande o .json para vo
 - Mudou só reps/descanso/sessões: a contagem de sessões continua.
 - Mudou a lista de exercícios: ficha nova, recomeça na fase 1, treino A.
 - Passo de carga (1 / 2,5 / 5 kg) e exercícios em segundos ficam no `ficha.js`.
+
+## Cardio (v0.4.0)
+Esteira, elíptico e bicicleta são registrados no cartão "Cardio" da tela Hoje (data editável, tempo, distância,
+e opcionalmente FC média, inclinação e esforço). O cardio **não conta como treino da ficha** e não muda a fase.
+Aparece em Evolução (barra verde por semana, minutos/semana e gráficos por aparelho), no Histórico e no backup.
