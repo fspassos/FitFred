@@ -1,6 +1,6 @@
 /* Guarda o app no iPhone para funcionar sem internet.
    Ao publicar uma versão nova, troque o número abaixo. */
-const CACHE = "fitfred-v0.4.0";
+const CACHE = "fitfred-v0.5.1";
 const ARQUIVOS = ["./", "index.html", "styles.css", "app.js", "ficha.js", "corpo.js", "graficos.js", "cardio.js", "treino.txt", "manifest.webmanifest",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 

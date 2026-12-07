@@ -41,3 +41,9 @@ faça backup em **Ajustes → Exportar backup completo** e mande o .json para vo
 Esteira, elíptico e bicicleta são registrados no cartão "Cardio" da tela Hoje (data editável, tempo, distância,
 e opcionalmente FC média, inclinação e esforço). O cardio **não conta como treino da ficha** e não muda a fase.
 Aparece em Evolução (barra verde por semana, minutos/semana e gráficos por aparelho), no Histórico e no backup.
+
+## v0.5.0
+- Cardio de rua: "Corrida de rua" e "Bike de rua" (com subida total opcional, em metros, do relógio).
+- Carga sugerida: todas as séries começam com a carga de trabalho da última vez — a maior carga feita
+  com pelo menos (alvo − 2) repetições — e não série a série.
+- Exercícios isolados (marcados com `isolado: true` no ficha.js) mostram a etiqueta "falha na última".

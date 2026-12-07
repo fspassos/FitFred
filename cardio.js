@@ -3,10 +3,13 @@
    Independente da ficha: não conta como sessão de musculação e não avança fase. */
 
 const CARDIO_TIPOS = {
-  esteira: { nome: "Esteira", incl: true },
-  eliptico: { nome: "Elíptico", incl: false },
-  bike: { nome: "Bicicleta", incl: false },
+  esteira: { nome: "Esteira", curto: "Esteira", local: "academia", incl: true, pace: true },
+  eliptico: { nome: "Elíptico", curto: "Elíptico", local: "academia" },
+  bike: { nome: "Bike academia", curto: "Bike", local: "academia" },
+  corrida: { nome: "Corrida de rua", curto: "Corrida", local: "rua", elev: true, pace: true },
+  bike_rua: { nome: "Bike de rua", curto: "Bike rua", local: "rua", elev: true },
 };
+const tiposDe = (local) => Object.entries(CARDIO_TIPOS).filter(([, t]) => t.local === local);
 const COR_CARDIO = "#1D9E75";
 
 const metaCardio = () => (db.ajustes.metaCardio == null ? 150 : db.ajustes.metaCardio);
@@ -30,8 +33,9 @@ function resumoCardio(c) {
   const partes = [`${fmtDec(c.min, 0)} min`];
   if (c.km) partes.push(`${fmtDec(c.km, 2)} km`);
   const r = ritmoDe(c.min, c.km);
-  if (r) partes.push(c.tipo === "esteira" ? `${r.pace}/km` : `${fmtDec(r.kmh)} km/h`);
+  if (r) partes.push(CARDIO_TIPOS[c.tipo] && CARDIO_TIPOS[c.tipo].pace ? `${r.pace}/km` : `${fmtDec(r.kmh)} km/h`);
   if (c.incl) partes.push(`incl. ${fmtDec(c.incl)}%`);
+  if (c.elev) partes.push(`+${Math.round(c.elev)} m`);
   if (c.fc) partes.push(`${c.fc} bpm`);
   if (c.esforco) partes.push(`esforço ${c.esforco}`);
   return partes.join(" · ");
@@ -49,7 +53,11 @@ function cartaoCardio() {
     <div class="topo-linha"><h2>Cardio</h2><span class="sub num">${fmtDec(min, 0)}${meta ? ` de ${meta}` : ""} min na semana</span></div>
     ${meta ? `<div class="progresso cardio"><span style="width:${pct}%"></span></div>` : ""}
     <div class="sub" style="margin:6px 0 10px">${n ? `${n} ${n > 1 ? "atividades" : "atividade"} nesta semana` : "Nenhum cardio nesta semana"}${ult ? ` · último ${haQuanto(ult.data)}` : ""}</div>
-    <div class="cardio-tipos">${Object.entries(CARDIO_TIPOS).map(([k, t]) =>
+    <div class="cardio-grupo">Academia</div>
+    <div class="cardio-tipos">${tiposDe("academia").map(([k, t]) =>
+      `<button class="btn-sec" data-acao="cardio-novo" data-tipo="${k}">${t.curto}</button>`).join("")}</div>
+    <div class="cardio-grupo">Rua</div>
+    <div class="cardio-tipos dois">${tiposDe("rua").map(([k, t]) =>
       `<button class="btn-sec" data-acao="cardio-novo" data-tipo="${k}">${t.nome}</button>`).join("")}</div>
   </div>`;
 }
@@ -58,9 +66,9 @@ function cartaoCardio() {
 function abrirCardio(tipo, edit) {
   if (edit) {
     ui.cardioForm = { editId: edit.id, volta: ui.aba, tipo: edit.tipo, data: edit.data,
-      min: edit.min ?? "", km: edit.km ?? "", fc: edit.fc ?? "", incl: edit.incl ?? "", esforco: edit.esforco ?? null, erro: null };
+      min: edit.min ?? "", km: edit.km ?? "", fc: edit.fc ?? "", incl: edit.incl ?? "", elev: edit.elev ?? "", esforco: edit.esforco ?? null, erro: null };
   } else {
-    ui.cardioForm = { editId: null, volta: ui.aba, tipo: tipo || "esteira", data: hojeISO(), min: "", km: "", fc: "", incl: "", esforco: null, erro: null };
+    ui.cardioForm = { editId: null, volta: ui.aba, tipo: tipo || "esteira", data: hojeISO(), min: "", km: "", fc: "", incl: "", elev: "", esforco: null, erro: null };
   }
   render(); window.scrollTo(0, 0);
 }
@@ -83,8 +91,9 @@ function telaCardio() {
     <button class="btn-link" data-acao="cardio-cancelar" style="padding-left:0">‹ Voltar</button>
     <h1 style="margin-top:0">${f.editId ? "Editar cardio" : "Registrar cardio"}</h1>
     <p class="sub" style="margin:0 0 14px">Não conta como treino da ficha e não muda a fase.</p>
-    <div class="segmento tres" role="tablist">${Object.entries(CARDIO_TIPOS).map(([k, x]) =>
-      `<button class="${k === f.tipo ? "ativo" : ""}" data-acao="cardio-tipo" data-tipo="${k}">${x.nome}</button>`).join("")}</div>
+    ${["academia", "rua"].map((loc) => `<div class="cardio-grupo">${loc === "rua" ? "Rua" : "Academia"}</div>
+    <div class="segmento ${loc === "rua" ? "dois" : "tres"}" role="tablist">${tiposDe(loc).map(([k, x]) =>
+      `<button class="${k === f.tipo ? "ativo" : ""}" data-acao="cardio-tipo" data-tipo="${k}">${loc === "rua" ? x.nome : x.curto}</button>`).join("")}</div>`).join("")}
     <div class="cartao">
       <label class="campo-cardio"><span>Data</span>
         <span class="campo-caixa"><input type="date" data-cardio="data" value="${esc(f.data)}" max="${hojeISO()}"></span></label>
@@ -99,7 +108,7 @@ function telaCardio() {
     <div class="cartao">
       <div class="cardio-par">
         ${campoCardio("fc", f.fc, "FC média", "bpm", "numeric")}
-        ${t.incl ? campoCardio("incl", f.incl, "Inclinação", "%") : '<span></span>'}
+        ${t.incl ? campoCardio("incl", f.incl, "Inclinação", "%") : t.elev ? campoCardio("elev", f.elev, "Subida total", "m", "numeric") : '<span></span>'}
       </div>
       <div class="campo-cardio" style="margin-top:6px"><span>Esforço (1 = muito leve · 10 = máximo)</span></div>
       <div class="esforco">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
@@ -111,7 +120,7 @@ function telaCardio() {
 
 function salvarCardio() {
   const f = ui.cardioForm;
-  const min = numOuNull(f.min), km = numOuNull(f.km), fc = numOuNull(f.fc), incl = numOuNull(f.incl);
+  const min = numOuNull(f.min), km = numOuNull(f.km), fc = numOuNull(f.fc), incl = numOuNull(f.incl), elev = numOuNull(f.elev);
   if (!f.data || !/^\d{4}-\d{2}-\d{2}$/.test(f.data)) { f.erro = "Escolha a data."; return render(); }
   if (f.data > hojeISO()) { f.erro = "A data não pode ser no futuro."; return render(); }
   if (!min || min <= 0 || min > 600) { f.erro = "Informe o tempo em minutos."; return render(); }
@@ -121,6 +130,7 @@ function salvarCardio() {
     id: f.editId || "c-" + Date.now(), data: f.data, ts: Date.now(), tipo: f.tipo,
     min: Math.round(min * 10) / 10, km: km ? Math.round(km * 100) / 100 : null,
     fc: fc ? Math.round(fc) : null, incl: CARDIO_TIPOS[f.tipo].incl && incl != null ? Math.round(incl * 10) / 10 : null,
+    elev: CARDIO_TIPOS[f.tipo].elev && elev != null && elev >= 0 ? Math.round(elev) : null,
     esforco: f.esforco || null,
   };
   db.cardio = db.cardio || [];
@@ -172,6 +182,7 @@ function histCardioHtml(c) {
       ${c.km ? `<tr><td>Distância</td><td>${fmtDec(c.km, 2)} km</td></tr>` : ""}
       ${ritmoDe(c.min, c.km) ? `<tr><td>Ritmo</td><td>${ritmoDe(c.min, c.km).pace} /km · ${fmtDec(ritmoDe(c.min, c.km).kmh)} km/h</td></tr>` : ""}
       ${c.incl != null ? `<tr><td>Inclinação</td><td>${fmtDec(c.incl)}%</td></tr>` : ""}
+      ${c.elev != null ? `<tr><td>Subida total</td><td>${Math.round(c.elev)} m</td></tr>` : ""}
       ${c.fc ? `<tr><td>FC média</td><td>${c.fc} bpm</td></tr>` : ""}
       ${c.esforco ? `<tr><td>Esforço</td><td>${c.esforco} de 10</td></tr>` : ""}
     </table>

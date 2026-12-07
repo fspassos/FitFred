@@ -1,7 +1,7 @@
 "use strict";
 /* FitFred — registro de treino no iPhone. A ficha vem do treino.txt; os dados ficam só neste aparelho. */
 
-const VERSAO_APP = "0.4.0";
+const VERSAO_APP = "0.5.1";
 const CHAVE = "fitfred.v1";
 const CHAVE_FICHA = "fitfred.ficha";
 const AJ_EX = window.EXERCICIOS || {};
@@ -151,23 +151,35 @@ function montarExercicio(nome, fase) {
   const ult = ultimoRegistro(nome);
   const base = ult ? ult.ex.series : [];
   const subir = !!(ult && ult.ex.up);
-  const maxCarga = base.length ? Math.max(...base.map((s) => s.carga || 0)) : 0;
   const maxReps = base.length ? Math.max(...base.map((s) => s.reps || 0)) : 0;
+  const trabalho = cargaDeTrabalho(base, faixa);
   const series = [];
   for (let i = 0; i < fase.series; i++) {
     const ref = base[i] || base[base.length - 1] || null;
-    let carga = ref ? ref.carga || 0 : 0;
+    // Todas as séries começam com a carga de trabalho da última vez (não série a série)
+    let carga = ref ? trabalho : 0;
     // Reps: repete a última vez se estiver dentro da faixa da fase atual; senão, começa no mínimo da faixa
     let reps = ref && ref.reps != null && ref.reps >= faixa[0] && ref.reps <= faixa[1] ? ref.reps : faixa[0];
-    if (subir && tipo === "carga") { carga = maxCarga + passo; reps = faixa[0]; }
+    if (subir && tipo === "carga") { carga = trabalho + passo; reps = faixa[0]; }
     if (subir && tipo === "tempo") reps = (maxReps || faixa[0]) + passo;
     series.push({ carga, reps, feito: false });
   }
   return {
-    nome, tipo, passo, faixa, up: false, upAuto: false, upMexido: false, subiu: subir,
-    ultimo: ult ? { data: ult.sessao.data, resumo: fmtSeries(tipo, ult.ex.series) } : null,
+    nome, tipo, passo, faixa, isolado: !!aj.isolado, up: false, upAuto: false, upMexido: false, subiu: subir,
+    ultimo: ult ? { data: ult.sessao.data, resumo: fmtSeries(tipo, ult.ex.series), series: ult.ex.series.map((x) => ({ carga: x.carga, reps: x.reps })) } : null,
     series,
   };
+}
+
+/* Carga de trabalho = a maior carga feita com pelo menos (alvo − 2) repetições.
+   Ex.: 9×12, 10×12, 10×11 → 10. Ex.: 10×10, 12,5×5 (pesado demais), 10×9 → 10.
+   Se nenhuma série chegou perto do alvo, usa a maior carga feita. */
+function cargaDeTrabalho(series, faixa) {
+  const comCarga = series.filter((s) => s.carga != null);
+  if (!comCarga.length) return 0;
+  const minimo = Math.max(1, faixa[0] - 2);
+  const validas = comCarga.filter((s) => (s.reps || 0) >= minimo);
+  return Math.max(...(validas.length ? validas : comCarga).map((s) => s.carga || 0));
 }
 
 function iniciarSessao(letra) {
@@ -479,7 +491,7 @@ function telaHoje() {
   const naSemana = treinosNaSemana();
   const meta = db.ajustes.metaSemanal;
   const bolinhas = Array.from({ length: Math.max(meta, naSemana) }, (_, i) => `<i class="${i < naSemana ? "feito" : ""}"></i>`).join("");
-  const blocos = FICHA.treinos[letra].map((b) => `<li>${b.map((n) => esc(n)).join(" + ")}${b.length > 1 ? '<span class="bi">bi-set</span>' : ""}</li>`).join("");
+  const blocos = FICHA.treinos[letra].map((b) => `<li>${b.map((n) => esc(n) + ((AJ_EX[n] || {}).isolado ? '<span class="iso-mini" aria-label="falha na última série">F</span>' : "")).join(" + ")}${b.length > 1 ? '<span class="bi">bi-set</span>' : ""}</li>`).join("");
 
   const alteracoes = [...db.sessoes.filter((s) => s.origem === "app").map((s) => s.fim || 0), ...db.corpo.map((r) => r.ts || 0), ...(db.cardio || []).map((c) => c.ts || 0)];
   const backupVelho = alteracoes.length && (!db.ultimoBackup || Date.now() - db.ultimoBackup > 7 * 86400000) &&
@@ -581,15 +593,21 @@ function exercicioHtml(i) {
   const alvo = `${e.series.length} × ${e.faixa[0] === e.faixa[1] ? e.faixa[0] : e.faixa.join("–")}${e.tipo === "tempo" ? " s" : ""}`;
   const ultimo = e.ultimo ? `Última (${dataCurta(e.ultimo.data)}): <b>${e.ultimo.resumo}</b>` : "Primeira vez: ajuste a carga";
   const selo = e.subiu ? `<span class="selo-up">↑ ${e.tipo === "carga" ? `+${fmtKg(e.passo)} kg` : "subir"} hoje</span>` : "";
+  const antes = (j) => {
+    const x = e.ultimo && e.ultimo.series && e.ultimo.series[j];
+    if (!x) return "";
+    const txt = e.tipo === "tempo" ? `${x.reps ?? "?"} s` : `${fmtKg(x.carga ?? 0)} kg × ${x.reps ?? "?"}`;
+    return `<div class="serie-antes">última vez: ${txt}</div>`;
+  };
   const linhas = e.series.map((s, j) => `
     <div class="serie ${s.feito ? "feita" : ""}">
       <span class="serie-n">${j + 1}</span>
       ${e.tipo === "carga" ? passoHtml(i, j, "carga", s.carga, "decimal", "kg") : '<div class="passo vazio"></div>'}
       ${passoHtml(i, j, "reps", s.reps, "numeric", unidade)}
       <button class="check" data-acao="check" data-i="${i}" data-j="${j}" aria-label="Série ${j + 1} feita">✓</button>
-    </div>`).join("");
+    </div>${antes(j)}`).join("");
   return `<div class="ex">
-    <p class="ex-nome">${esc(e.nome)}</p>
+    <p class="ex-nome">${esc(e.nome)}${(e.isolado ?? (AJ_EX[e.nome] || {}).isolado) ? ' <span class="selo-iso" title="Exercício isolado: a última série pode ir até a falha">falha na última</span>' : ""}</p>
     <p class="ex-meta">${alvo} · ${ultimo}${selo}</p>
     <div class="cab-series"><span></span><span>${e.tipo === "carga" ? "kg" : ""}</span><span>${unidade}</span><span></span></div>
     ${linhas}
